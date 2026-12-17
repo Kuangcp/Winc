@@ -209,6 +209,11 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
                 "workspace-picker-symbols",
                 count = app_mut.overlays.picker.hits.len()
             )
+        } else if app_mut.picker_lists_headings() {
+            t!(
+                "workspace-picker-headings",
+                count = app_mut.overlays.picker.hits.len()
+            )
         } else if picker_goes_to_line(app_mut) {
             let total = app_mut.editor.active().map_or(0, |d| d.text().line_count());
             t!("workspace-goto-total", count = total)
@@ -259,6 +264,8 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
             winc_vim::Listing::Marks => t!("workspace-picker-vim-marks"),
             winc_vim::Listing::Buffers => t!("workspace-picker-vim-buffers"),
         }
+    } else if app.picker_lists_headings() {
+        t!("workspace-picker-headings-placeholder")
     } else {
         t!("workspace-picker-placeholder")
     };
@@ -321,6 +328,10 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
     }
     if app.picker_lists_symbols() {
         draw_symbol_rows(app, frame, &parts);
+        return;
+    }
+    if app.picker_lists_headings() {
+        draw_heading_rows(app, frame, &parts);
         return;
     }
     // 没有打开目录、也没有写出存在的文件：说明可以输入完整路径或命令。
@@ -1007,6 +1018,74 @@ fn draw_symbol_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
         {
             let container = ellipsize(frame, container, app.fonts.ui_small, room);
             ui_text_small(frame, app, x + 8.0, row, &container, p.text_dim, clip);
+        }
+    }
+}
+
+/// 绘制跨文件的 Markdown 标题列表：与文件内的符号相同的图标和名称，名称后是淡色的上级标题，
+/// 右端是淡色的文件相对路径。
+fn draw_heading_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
+    let p = &*app.palette;
+    let list = parts.list;
+    let empty = match &app.overlays.picker.headings {
+        None => Some(t!("workspace-picker-no-folder")),
+        Some(headings) if headings.is_unsupported() => Some(t!("workspace-picker-headings-remote")),
+        Some(headings) if headings.is_empty() && headings.is_running() => {
+            Some(t!("workspace-picker-headings-scanning"))
+        }
+        Some(headings) if headings.is_empty() => Some(t!("workspace-picker-headings-none")),
+        Some(_) if app.overlays.picker.hits.is_empty() => {
+            Some(t!("workspace-picker-headings-no-match"))
+        }
+        Some(_) => None,
+    };
+    if let Some(message) = empty {
+        let row = Rect::new(list.x, list.y, list.w, list.h.min(PICKER_ROW));
+        ui_text(
+            frame,
+            app,
+            list.x + PICKER_TEXT_X,
+            row,
+            message,
+            p.text_dim,
+            list,
+        );
+        return;
+    }
+    let Some(headings) = app.overlays.picker.headings.as_ref() else {
+        return;
+    };
+
+    let scroll = drawn_scroll(app.overlays.picker.scroll);
+    for i in parts.visible(scroll, app.overlays.picker.hits.len()) {
+        let Some((file, symbol)) = headings.heading(app.overlays.picker.hits[i]) else {
+            continue;
+        };
+        let row = parts.row(i, scroll);
+        let clip = row.intersect(list);
+        draw_pick_row(app, frame, row, i, clip);
+
+        let cy = icon_center_y(app, row, app.fonts.ui);
+        let (glyph, color) = workspace::outline::symbol_look(p, symbol.kind);
+        icons::symbol(frame, (row.x + PICKER_ICON_X, cy - 7.5), glyph, color, clip);
+
+        // 右端是文件的相对路径，较长时从中间截短；名称和上级标题让出它的位置。
+        let path_room = (row.w * 0.45).max(0.0);
+        let path = ellipsize(frame, &file.relative, app.fonts.ui_small, path_room);
+        let path_w = frame.measure(Font::ui(app.fonts.ui_small), &path);
+        let right = row.right() - 14.0 - path_w;
+        ui_text_small(frame, app, right, row, &path, p.text_dim, clip);
+
+        let name_x = row.x + PICKER_TEXT_X;
+        let room = (right - name_x - 16.0).max(0.0);
+        let name = ellipsize(frame, &symbol.name, app.fonts.ui, room);
+        let x = ui_text(frame, app, name_x, row, &name, p.text, clip);
+        if let Some(container) = &symbol.container {
+            let room = (right - x - 8.0 - 16.0).max(0.0);
+            if room > 20.0 {
+                let container = ellipsize(frame, container, app.fonts.ui_small, room);
+                ui_text_small(frame, app, x + 8.0, row, &container, p.text_dim, clip);
+            }
         }
     }
 }

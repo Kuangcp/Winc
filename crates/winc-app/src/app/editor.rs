@@ -17,6 +17,7 @@ pub(super) mod find;
 pub(super) mod find_field;
 pub(super) mod folding;
 pub(super) mod format;
+pub(super) mod headings;
 pub(crate) mod hex;
 pub(super) mod hint;
 pub(crate) mod http;

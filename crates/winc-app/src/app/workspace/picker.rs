@@ -1,6 +1,7 @@
 //! 快速打开面板（`⌘P`）：面板的开关、查询、选择，以及最近打开的文件。
 //!
-//! 输入框内容以 `>` 开头时进入命令面板（见 `palette.rs`），以 `@` 开头时列出当前文件的符号。
+//! 输入框内容以 `>` 开头时进入命令面板（见 `palette.rs`），以 `@` 开头时列出当前文件的符号，
+//! 以 `#` 开头时列出工作区中各 Markdown 文件的标题（见 `editor/headings.rs`）。
 //! 文件名后面可以写位置（`main.rs:42:7`、`main.rs#L10-L20` 等，见 [`goto`]），打开后选中该处；
 //! 只写 `:位置` 时在当前文件中跳转，输入时预览目标行。
 
@@ -265,6 +266,7 @@ impl App {
     pub(in crate::app) fn close_picker(&mut self) {
         let form = self.picker_chooses_form_base();
         self.drop_symbols();
+        self.overlays.picker.headings = None;
         self.end_goto_preview(false);
         self.overlays.picker.goto = None;
         self.overlays.picker.index.forget_query();
@@ -490,6 +492,10 @@ impl App {
         self.overlays.picker.scroll = 0.0;
         self.overlays.picker.recent = 0;
         self.overlays.picker.goto = None;
+        // 离开 `#` 模式时取消正在进行的扫描，释放已经列出的结果。
+        if !self.picker_lists_headings() {
+            self.overlays.picker.headings = None;
+        }
         if self.overlays.picker.places.is_some() {
             self.places_refresh();
             return;
@@ -547,6 +553,11 @@ impl App {
         }
         if self.picker_lists_symbols() {
             self.symbols_refresh();
+            return;
+        }
+        if self.picker_lists_headings() {
+            self.drop_symbols();
+            self.headings_refresh();
             return;
         }
         self.drop_symbols();
@@ -720,6 +731,7 @@ impl App {
 
         let files = !self.picker_lists_commands()
             && !self.picker_lists_symbols()
+            && !self.picker_lists_headings()
             && !self.picker_lists_branches()
             && !self.picker_lists_locations()
             && !self.overlays.picker.folders
@@ -853,6 +865,10 @@ impl App {
         }
         if self.picker_lists_commands() {
             self.palette_accept();
+            return;
+        }
+        if self.picker_lists_headings() {
+            self.headings_accept();
             return;
         }
         if self.picker_lists_symbols() {
@@ -1024,6 +1040,8 @@ pub struct Picker {
     pub(crate) scroll: f32,
     /// 在快速打开中输入 `@` 时列出的当前文件的符号。
     pub(crate) symbols: Option<crate::app::editor::symbols::SymbolList>,
+    /// 在快速打开中输入 `#` 时列出的工作区中的 Markdown 标题。
+    pub(crate) headings: Option<crate::app::editor::headings::HeadingList>,
     /// 转到定义找到多个位置时，卡片中列出的位置。
     pub(crate) places: Option<crate::app::editor::definition::Places>,
     /// 面板列出分支（分支选择器）时的各行。
@@ -1093,6 +1111,7 @@ impl Default for Picker {
             stale: false,
             scroll: 0.0,
             symbols: None,
+            headings: None,
             places: None,
             branch_rows: None,
             form_branch_folders: Default::default(),

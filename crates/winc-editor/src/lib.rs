@@ -55,6 +55,7 @@ pub use navigation::{bookmarks, definition, goto, keypath, links, symbols, usage
 pub use tools::{ai, format, host, http, latex, remote_env, shell, wsl};
 pub use winc_search::{DEFAULT_EXCLUDE, rules_for, set_exclude};
 pub use workspace::copying::Copying;
+pub use workspace::headings::{HeadingFile, HeadingScan};
 pub use workspace::picker::{FileIndex, IndexedFile, MAX_RESULTS as PICKER_MAX_RESULTS};
 pub use workspace::project_search::{
     FileResult, LineMatch, MAX_RESULTS, MAX_THREADS as MAX_SEARCH_THREADS, ProjectSearch, Query,

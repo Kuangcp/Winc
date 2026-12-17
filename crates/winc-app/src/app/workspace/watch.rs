@@ -379,6 +379,7 @@ impl App {
             } else {
                 self.results_touched(&changes.paths);
             }
+            self.headings_touched(&changes);
             self.overlays.picker.index.apply(changes);
         }
 
